@@ -2075,6 +2075,59 @@ XInputSetState9_1_0_Detour (
 }
 
 
+// Under Wine, most XInput DLLs (9_1_0, 1_1, 1_2, 1_4) forward their exports
+//   to xinput1_3.  The first version we hook claims the shared function, and
+//     every later hook on the same address fails, leaving that context with
+//       no trampoline.  All of SK's XInput detours funnel through the 1_4
+//         context, so a missing 1_4 trampoline makes every poll fail.
+//
+//  Fill any missing trampolines from a context that does have one, preferring
+//    one that hooked the exact same target address.  Trampolines always call
+//      the real function, so this can never recurse into our own detours.
+static void
+SK_XInput_Wine_BorrowOriginals (void)
+{
+  if (! SK_Wine_InputFixEnabled ())
+    return;
+
+  SK_XInputContext::instance_s* ctxs [] = {
+    &xinput_ctx.XInput1_4,   &xinput_ctx.XInput1_3,
+    &xinput_ctx.XInput9_1_0, &xinput_ctx.XInput1_2,
+    &xinput_ctx.XInput1_1,   &xinput_ctx.XInputUap
+  };
+
+#define SK_XI_BORROW(fn)                                                  \
+  for ( auto* dst : ctxs )                                                \
+  {                                                                       \
+    if (dst->fn##_Original != nullptr || dst->hMod == nullptr) continue;  \
+    decltype (dst->fn##_Original) pick = nullptr;                         \
+    for ( auto* src : ctxs )                                              \
+    {                                                                     \
+      if (src == dst || src->fn##_Original == nullptr) continue;          \
+      if (src->fn##_Target == dst->fn##_Target) { pick = src->fn##_Original; break; } \
+      if (pick == nullptr)                        pick = src->fn##_Original;          \
+    }                                                                     \
+    if (pick != nullptr)                                                  \
+    {                                                                     \
+      dst->fn##_Original = pick;                                          \
+      SK_LOG0 ( ( L"Wine: borrowed %hs trampoline for %ws",               \
+                  #fn, dst->wszModuleName ), L"  Input   " );             \
+    }                                                                     \
+  }
+
+  SK_XI_BORROW (XInputGetState)
+  SK_XI_BORROW (XInputGetCapabilities)
+  SK_XI_BORROW (XInputSetState)
+  SK_XI_BORROW (XInputGetBatteryInformation)
+  SK_XI_BORROW (XInputGetStateEx)
+  SK_XI_BORROW (XInputEnable)
+  SK_XI_BORROW (XInputGetKeystroke)
+  SK_XI_BORROW (XInputPowerOff)
+  SK_XI_BORROW (XInputGetCapabilitiesEx)
+
+#undef SK_XI_BORROW
+}
+
 void
 SK_Input_HookXInputContext (SK_XInputContext::instance_s* pCtx)
 {
@@ -2224,6 +2277,8 @@ SK_Input_HookXInputContext (SK_XInputContext::instance_s* pCtx)
 
   if (pCtx->XInputGetKeystroke_Target != nullptr)
     memcpy (pCtx->orig_keystroke_inst, pCtx->XInputGetKeystroke_Target,     6);
+
+  SK_XInput_Wine_BorrowOriginals ();
 }
 
 static volatile LONG __hooked_xi_1_4   = FALSE;
