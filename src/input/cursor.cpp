@@ -774,7 +774,10 @@ SK_IsGameWindowActive (bool activate_if_in_limbo, HWND hWndForeground)
   bool bActive =
     game_window.active;
 
-  if ((! bActive) && activate_if_in_limbo)
+  // Under Wine the activation messages that maintain game_window.active are not
+  //   always delivered, so fall back to asking which window is in the foreground.
+  //   (The side effects further below still only run when activate_if_in_limbo.)
+  if ((! bActive) && (activate_if_in_limbo || SK_Wine_InputFixEnabled ()))
   {
     if (hWndForeground == 0)
         hWndForeground = SK_GetForegroundWindow ();

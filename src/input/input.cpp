@@ -33,6 +33,44 @@
 
 DWORD SK_WGI_GamePollingThreadId = 0;
 
+// Under Wine/Proton two Special K input mechanisms misfire:
+//
+//  1. Wine implements XInput on top of HID (it opens the controller's HID device
+//     and calls ReadFile / GetOverlappedResult on it). Special K's HID file-I/O
+//     hooks therefore intercept the game's own XInput traffic and can neutralize
+//     or fail those reads, so the game never sees the controller.
+//
+//  2. game_window.active can stay false because the activation messages Special K
+//     listens for are not always delivered as on Windows. Special K then treats the
+//     game as being in the background and blocks keyboard and gamepad input to it.
+//
+// Both workarounds are on by default under Wine; set SK_WINE_INPUT_FIX=0 in the
+//   game's launch options to turn them off.
+bool
+SK_Wine_InputFixEnabled (void) noexcept
+{
+  if (! config.compatibility.using_wine)
+    return false;
+
+  static volatile LONG state = -1;
+
+  LONG current = ReadAcquire (&state);
+
+  if (current == -1)
+  {
+    char                                             val [8] = { };
+    GetEnvironmentVariableA ("SK_WINE_INPUT_FIX", val, 7);
+
+    current =
+      (*val != '\0' && atoi (val) == 0) ? 0 : 1;
+
+    // No logging here: this can be called before the log file exists.
+    WriteRelease (&state, current);
+  }
+
+  return current == 1;
+}
+
 bool
 SK_ImGui_WantGamepadCapture (bool update) noexcept
 {
