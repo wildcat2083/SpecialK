@@ -3100,6 +3100,18 @@ SK_Input_HookHID (void)
   if (! config.input.gamepad.hook_hid)
     return;
 
+  // Wine's XInput reads the controller through HID; hooking HID file I/O here
+  //   would intercept (and possibly block) the game's own controller input.
+  if (SK_Wine_InputFixEnabled ())
+  {
+    SK_RunOnce (
+      SK_LOG0 ( ( L"Wine detected: skipping HID file I/O hooks so Wine's XInput"
+                  L" can read controllers directly." ), L"  Input   " )
+    );
+
+    return;
+  }
+
   static volatile LONG               hooked    =   FALSE;
   if (! InterlockedCompareExchange (&hooked, TRUE, FALSE))
   {

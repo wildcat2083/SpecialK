@@ -45,6 +45,9 @@ extern uint64_t      SK_PerfFreq;
 #define SK_LOG_INPUT_CALL { static int  calls  = 0; { SK_LOG0 ( (L"[!] > Call #%lu: %hs", calls++, __FUNCTION__), L"Input Mgr." ); } }
 
 bool SK_ImGui_WantGamepadCapture  (bool update = false)                            noexcept;
+// Wine/Proton input fix: true when running under Wine, unless the environment
+//   variable SK_WINE_INPUT_FIX=0 is set (to restore stock behavior for testing).
+bool SK_Wine_InputFixEnabled      (void)                                           noexcept;
 bool SK_ImGui_WantHWCursor        (void)                                           noexcept;
 bool SK_ImGui_WantMouseCapture    (bool update = false, POINT* ptCursor = nullptr) noexcept;
 bool SK_ImGui_WantMouseButtonCapture
